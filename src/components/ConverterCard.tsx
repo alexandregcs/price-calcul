@@ -8,19 +8,24 @@ import { RateInfo } from "@/components/RateInfo";
 import { StatusBar } from "@/components/StatusBar";
 import { FAVORITE_PAIRS, isAssetSymbol } from "@/lib/assets";
 import { calculateRate } from "@/lib/conversion";
-import { parseInputAmount, sanitizeAmountInput } from "@/lib/format";
+import { formatCalculatedAmount, parseInputAmount, sanitizeAmountInput } from "@/lib/format";
 import { getDefaultPreferences, loadPreferences, savePreferences } from "@/lib/storage";
 import { useAutoRefresh } from "@/lib/useAutoRefresh";
 import type { ActiveField, AssetSymbol } from "@/types";
 
 const QUICK_VALUES = ["1", "10", "100", "1000"];
 
-function calculateTargetValue(value: string, rate: number, direction: ActiveField): string {
+function calculateTargetValue(
+  value: string,
+  rate: number,
+  direction: ActiveField,
+  targetAsset: AssetSymbol,
+): string {
   const amount = parseInputAmount(value);
   if (amount === null || !Number.isFinite(rate) || rate <= 0) return "";
 
   const converted = direction === "from" ? amount * rate : amount / rate;
-  return String(converted);
+  return formatCalculatedAmount(converted, targetAsset);
 }
 
 export function ConverterCard() {
@@ -51,7 +56,7 @@ export function ConverterCard() {
 
     const nextFrom = isAssetSymbol(urlFrom) ? urlFrom : preferences.fromAsset;
     const nextTo = isAssetSymbol(urlTo) ? urlTo : preferences.toAsset;
-    const nextValue = urlAmount ? sanitizeAmountInput(urlAmount) : preferences.inputValue;
+    const nextValue = urlAmount ? sanitizeAmountInput(urlAmount, nextFrom) : preferences.inputValue;
 
     setFromAsset(nextFrom);
     setToAsset(nextTo);
@@ -74,11 +79,11 @@ export function ConverterCard() {
 
   useEffect(() => {
     if (activeField === "from") {
-      setToValue(calculateTargetValue(fromValue, rate, "from"));
+      setToValue(calculateTargetValue(fromValue, rate, "from", toAsset));
     } else {
-      setFromValue(calculateTargetValue(toValue, rate, "to"));
+      setFromValue(calculateTargetValue(toValue, rate, "to", fromAsset));
     }
-  }, [activeField, fromValue, rate, toValue]);
+  }, [activeField, fromAsset, fromValue, rate, toAsset, toValue]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -99,13 +104,13 @@ export function ConverterCard() {
   }, [activeField, fromAsset, fromValue, hydrated, toAsset, toValue]);
 
   function handleFromValueChange(value: string) {
-    const sanitized = sanitizeAmountInput(value);
+    const sanitized = sanitizeAmountInput(value, fromAsset);
     setActiveField("from");
     setFromValue(sanitized);
   }
 
   function handleToValueChange(value: string) {
-    const sanitized = sanitizeAmountInput(value);
+    const sanitized = sanitizeAmountInput(value, toAsset);
     setActiveField("to");
     setToValue(sanitized);
   }

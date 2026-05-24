@@ -4,18 +4,25 @@ const FIAT_FORMATTERS: Record<"BRL" | "USD", Intl.NumberFormat> = {
   BRL: new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "BRL",
+    minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }),
   USD: new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
+    minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }),
 };
 
 const CRYPTO_FORMATTER = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 0,
+  minimumFractionDigits: 8,
   maximumFractionDigits: 8,
+});
+
+const USDT_FORMATTER = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
 });
 
 export function parseInputAmount(value: string): number | null {
@@ -26,8 +33,24 @@ export function parseInputAmount(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function sanitizeAmountInput(value: string): string {
-  return value.replace(/[^\d.,]/g, "");
+function getFractionDigits(asset?: AssetSymbol): number {
+  return asset === "BRL" || asset === "USD" || asset === "USDT" ? 2 : 8;
+}
+
+export function sanitizeAmountInput(value: string, asset?: AssetSymbol): string {
+  const cleaned = value.replace(/[^\d.,]/g, "");
+  const separatorIndex = cleaned.search(/[.,]/);
+
+  if (separatorIndex === -1) return cleaned;
+
+  const integerPart = cleaned.slice(0, separatorIndex).replace(/[.,]/g, "");
+  const separator = cleaned[separatorIndex];
+  const decimalPart = cleaned
+    .slice(separatorIndex + 1)
+    .replace(/[.,]/g, "")
+    .slice(0, getFractionDigits(asset));
+
+  return `${integerPart}${separator}${decimalPart}`;
 }
 
 export function formatAmount(value: number, asset: AssetSymbol): string {
@@ -37,17 +60,23 @@ export function formatAmount(value: number, asset: AssetSymbol): string {
     return FIAT_FORMATTERS[asset].format(value);
   }
 
+  if (asset === "USDT") {
+    return `${USDT_FORMATTER.format(value)} USDT`;
+  }
+
   return `${CRYPTO_FORMATTER.format(value)} ${asset}`;
 }
 
-export function formatEditableAmount(value: string): string {
-  const parsed = parseInputAmount(value);
-  if (parsed === null) return "";
+export function formatCalculatedAmount(value: number, asset: AssetSymbol): string {
+  if (!Number.isFinite(value)) return "";
+
+  const fractionDigits = getFractionDigits(asset);
 
   return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 8,
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
     useGrouping: false,
-  }).format(parsed);
+  }).format(value);
 }
 
 export function formatRate(rate: number, from: AssetSymbol, to: AssetSymbol): string {
